@@ -55,9 +55,9 @@ void LaunchCS2() {
 
 // --- Точка входа ---
 int main(int, char**) {
-    WNDCLASSEXW wc = { sizeof(wc), CS_CLASSDC, WndProc, 0L, 0L, GetModuleHandle(nullptr), nullptr, nullptr, nullptr, nullptr, L"CS2 Loader", nullptr };
+    WNDCLASSEXW wc = { sizeof(wc), CS_CLASSDC, WndProc, 0L, 0L, GetModuleHandle(nullptr), nullptr, nullptr, nullptr, nullptr, L"SL-AI Launcher", nullptr };
     ::RegisterClassExW(&wc);
-    HWND hwnd = ::CreateWindowW(wc.lpszClassName, L"CS2 Loader", WS_OVERLAPPEDWINDOW, 100, 100, 400, 250, nullptr, nullptr, wc.hInstance, nullptr);
+    HWND hwnd = ::CreateWindowW(wc.lpszClassName, L"SL-AI Launcher", WS_OVERLAPPEDWINDOW, 100, 100, 800, 500, nullptr, nullptr, wc.hInstance, nullptr);
 
     if (!CreateDeviceD3D(hwnd)) {
         CleanupDeviceD3D();
@@ -74,11 +74,14 @@ int main(int, char**) {
     ImGui_ImplWin32_Init(hwnd);
     ImGui_ImplDX11_Init(g_pd3dDevice, g_pd3dDeviceContext);
 
+    // --- Стилизация ---
     ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowRounding = 8.0f;
-    style.FrameRounding = 5.0f;
-    style.Colors[ImGuiCol_WindowBg] = ImVec4(0.1f, 0.1f, 0.1f, 1.0f);
-    style.Colors[ImGuiCol_Button] = ImVec4(0.2f, 0.4f, 0.8f, 1.0f);
+    style.WindowRounding = 0.0f;
+    style.FrameRounding = 4.0f;
+    style.Colors[ImGuiCol_WindowBg] = ImVec4(0.08f, 0.08f, 0.10f, 1.0f);
+    style.Colors[ImGuiCol_ChildBg] = ImVec4(0.12f, 0.12f, 0.15f, 1.0f);
+    style.Colors[ImGuiCol_Button] = ImVec4(0.15f, 0.35f, 0.65f, 1.0f);
+    style.Colors[ImGuiCol_Header] = ImVec4(0.15f, 0.35f, 0.65f, 1.0f);
 
     bool done = false;
     while (!done) {
@@ -109,26 +112,117 @@ int main(int, char**) {
 
         ImGui::SetNextWindowPos(ImVec2(0, 0));
         ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
-        ImGui::Begin("Loader", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
+        ImGui::Begin("Main", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
 
-        ImGui::SetCursorPosY(ImGui::GetWindowHeight() / 2 - 40);
-        ImGui::SetCursorPosX(ImGui::GetWindowWidth() / 2 - 100);
-        
-        ImGui::Text("CS2 LOADER");
-        ImGui::Spacing();
-        ImGui::Spacing();
+        // --- ЛЕВАЯ ПАНЕЛЬ (МЕНЮ) ---
+        ImGui::BeginChild("LeftPanel", ImVec2(200, 0), true);
+        ImGui::TextColored(ImVec4(0.3f, 0.7f, 1.0f, 1.0f), "SL-AI LAUNCHER");
+        ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
 
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.60f, 0.20f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.75f, 0.28f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.15f, 0.50f, 0.15f, 1.0f));
+        static int current_tab = 0;
         
-        ImGui::SetCursorPosX(ImGui::GetWindowWidth() / 2 - 100);
-        // Используем английский текст, чтобы избежать проблем с кодировкой при сборке
-        if (ImGui::Button("START CS2", ImVec2(200, 50))) {
-            LaunchCS2();
+        if (current_tab == 0) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_Header]);
+        if (ImGui::Button("Главная", ImVec2(180, 40))) current_tab = 0;
+        if (current_tab == 0) ImGui::PopStyleColor();
+
+        if (current_tab == 1) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_Header]);
+        if (ImGui::Button("Читы", ImVec2(180, 40))) current_tab = 1;
+        if (current_tab == 1) ImGui::PopStyleColor();
+
+        if (current_tab == 2) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_Header]);
+        if (ImGui::Button("Настройки", ImVec2(180, 40))) current_tab = 2;
+        if (current_tab == 2) ImGui::PopStyleColor();
+
+        if (current_tab == 3) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_Header]);
+        if (ImGui::Button("О лаунчере", ImVec2(180, 40))) current_tab = 3;
+        if (current_tab == 3) ImGui::PopStyleColor();
+
+        ImGui::EndChild();
+
+        ImGui::SameLine();
+
+        // --- ПРАВАЯ ПАНЕЛЬ (КОНТЕНТ) ---
+        ImGui::BeginChild("RightPanel", ImVec2(0, 0), true);
+        
+        if (current_tab == 0) {
+            // ВКЛАДКА ГЛАВНАЯ
+            ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f), "ГЛАВНАЯ");
+            ImGui::Separator();
+            ImGui::Spacing();
+            
+            ImGui::BeginChild("Banner", ImVec2(0, 150), true);
+            ImGui::SetCursorPos(ImVec2(20, 50));
+            ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.0f, 1.0f), "COUNTER-STRIKE 2");
+            ImGui::SetCursorPos(ImVec2(20, 80));
+            ImGui::Text("Play. Win. Enjoy.");
+            ImGui::EndChild();
+
+            ImGui::Spacing();
+            
+            if (IsProcessRunning(L"steam.exe")) {
+                ImGui::TextColored(ImVec4(0.2f, 0.8f, 0.2f, 1.0f), "Steam: RUNNING");
+            } else {
+                ImGui::TextColored(ImVec4(0.8f, 0.2f, 0.2f, 1.0f), "Steam: OFFLINE");
+            }
+            if (IsProcessRunning(L"cs2.exe")) {
+                ImGui::TextColored(ImVec4(0.2f, 0.8f, 0.2f, 1.0f), "CS2: RUNNING");
+            } else {
+                ImGui::TextColored(ImVec4(0.8f, 0.2f, 0.2f, 1.0f), "CS2: OFFLINE");
+            }
+
+            ImGui::Spacing(); ImGui::Spacing();
+            
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.60f, 0.20f, 1.0f));
+            if (ImGui::Button("ИГРАТЬ", ImVec2(200, 50))) {
+                LaunchCS2();
+            }
+            ImGui::PopStyleColor();
+
+            ImGui::SameLine();
+
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.6f, 0.2f, 0.2f, 1.0f));
+            if (ImGui::Button("ИНЖЕКТ ЧИТ", ImVec2(200, 50))) {
+                MessageBoxW(hwnd, L"Инжектор будет добавлен на следующем этапе!", L"Внимание", MB_OK | MB_ICONINFORMATION);
+            }
+            ImGui::PopStyleColor();
+            
+        } else if (current_tab == 1) {
+            // ВКЛАДКА ЧИТЫ
+            ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f), "МЕНЮ ЧИТОВ (BETA)");
+            ImGui::Separator();
+            ImGui::Spacing();
+
+            static bool wallhack = false;
+            static bool aimbot = false;
+            static float aim_smooth = 5.0f;
+
+            ImGui::Checkbox("WallHack (ESP) [V]", &wallhack);
+            ImGui::Checkbox("Aimbot [LMB]", &aimbot);
+            ImGui::SliderFloat("Aimbot Smooth", &aim_smooth, 1.0f, 20.0f);
+
+            ImGui::Spacing(); ImGui::Spacing();
+            ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.2f, 1.0f), "Оффсеты обновлены: 05.12.2026");
+
+        } else if (current_tab == 2) {
+            // ВКЛАДКА НАСТРОЙКИ
+            ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f), "НАСТРОЙКИ");
+            ImGui::Separator();
+            ImGui::Spacing();
+            ImGui::Text("Путь к Steam:");
+            static char steam_path[256] = "C:\\Program Files (x86)\\Steam\\steam.exe";
+            ImGui::InputText("", steam_path, IM_ARRAYSIZE(steam_path));
+
+        } else if (current_tab == 3) {
+            // ВКЛАДКА О ЛАУНЧЕРЕ
+            ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f), "О ЛАУНЧЕРЕ");
+            ImGui::Separator();
+            ImGui::Spacing();
+            ImGui::Text("SL-AI Launcher v1.0");
+            ImGui::Text("Создано: Proteus_1");
+            ImGui::Text("Сборка: GitHub Actions");
         }
-        ImGui::PopStyleColor(3);
 
+        ImGui::EndChild();
         ImGui::End();
 
         ImGui::Render();
@@ -137,7 +231,7 @@ int main(int, char**) {
         g_pd3dDeviceContext->ClearRenderTargetView(g_mainRenderTargetView, clear_color_with_alpha);
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
 
-        g_pSwapChain->Present(1, 0); // VSync
+        g_pSwapChain->Present(1, 0);
     }
 
     ImGui_ImplDX11_Shutdown();
@@ -151,71 +245,40 @@ int main(int, char**) {
 
 // --- Реализация DirectX ---
 bool CreateDeviceD3D(HWND hWnd) {
-    DXGI_SWAP_CHAIN_DESC sd;
-    ZeroMemory(&sd, sizeof(sd));
-    sd.BufferCount = 2;
-    sd.BufferDesc.Width = 0;
-    sd.BufferDesc.Height = 0;
-    sd.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    sd.BufferDesc.RefreshRate.Numerator = 60;
-    sd.BufferDesc.RefreshRate.Denominator = 1;
-    sd.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
-    sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    sd.OutputWindow = hWnd;
-    sd.SampleDesc.Count = 1;
-    sd.SampleDesc.Quality = 0;
-    sd.Windowed = TRUE;
-    sd.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
-
-    UINT createDeviceFlags = 0;
-    D3D_FEATURE_LEVEL featureLevel;
+    DXGI_SWAP_CHAIN_DESC sd; ZeroMemory(&sd, sizeof(sd));
+    sd.BufferCount = 2; sd.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    sd.BufferDesc.RefreshRate.Numerator = 60; sd.BufferDesc.RefreshRate.Denominator = 1;
+    sd.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH; sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    sd.OutputWindow = hWnd; sd.SampleDesc.Count = 1; sd.SampleDesc.Quality = 0;
+    sd.Windowed = TRUE; sd.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+    UINT createDeviceFlags = 0; D3D_FEATURE_LEVEL featureLevel;
     const D3D_FEATURE_LEVEL featureLevelArray[2] = { D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0, };
     HRESULT res = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, createDeviceFlags, featureLevelArray, 2, D3D11_SDK_VERSION, &sd, &g_pSwapChain, &g_pd3dDevice, &featureLevel, &g_pd3dDeviceContext);
-    if (res == DXGI_ERROR_UNSUPPORTED)
-        res = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, createDeviceFlags, featureLevelArray, 2, D3D11_SDK_VERSION, &sd, &g_pSwapChain, &g_pd3dDevice, &featureLevel, &g_pd3dDeviceContext);
-    if (res != S_OK)
-        return false;
-
-    CreateRenderTarget();
-    return true;
+    if (res == DXGI_ERROR_UNSUPPORTED) res = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, createDeviceFlags, featureLevelArray, 2, D3D11_SDK_VERSION, &sd, &g_pSwapChain, &g_pd3dDevice, &featureLevel, &g_pd3dDeviceContext);
+    if (res != S_OK) return false;
+    CreateRenderTarget(); return true;
 }
-
 void CleanupDeviceD3D() {
     CleanupRenderTarget();
     if (g_pSwapChain) { g_pSwapChain->Release(); g_pSwapChain = nullptr; }
     if (g_pd3dDeviceContext) { g_pd3dDeviceContext->Release(); g_pd3dDeviceContext = nullptr; }
     if (g_pd3dDevice) { g_pd3dDevice->Release(); g_pd3dDevice = nullptr; }
 }
-
 void CreateRenderTarget() {
-    ID3D11Texture2D* pBackBuffer;
-    g_pSwapChain->GetBuffer(0, IID_PPV_ARGS(&pBackBuffer));
+    ID3D11Texture2D* pBackBuffer; g_pSwapChain->GetBuffer(0, IID_PPV_ARGS(&pBackBuffer));
     g_pd3dDevice->CreateRenderTargetView(pBackBuffer, nullptr, &g_mainRenderTargetView);
     pBackBuffer->Release();
 }
-
 void CleanupRenderTarget() {
     if (g_mainRenderTargetView) { g_mainRenderTargetView->Release(); g_mainRenderTargetView = nullptr; }
 }
-
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
-
 LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-    if (ImGui_ImplWin32_WndProcHandler(hWnd, msg, wParam, lParam))
-        return true;
-
+    if (ImGui_ImplWin32_WndProcHandler(hWnd, msg, wParam, lParam)) return true;
     switch (msg) {
-    case WM_SIZE:
-        if (wParam == SIZE_MINIMIZED) return 0;
-        g_ResizeWidth = (UINT)LOWORD(lParam);
-        g_ResizeHeight = (UINT)HIWORD(lParam);
-        return 0;
-    case WM_SYSCOMMAND:
-        if ((wParam & 0xfff0) == SC_KEYMENU) return 0;
-        break;
-    case WM_DESTROY:
-        ::PostQuitMessage(0);
-        return 0;
+    case WM_SIZE: if (wParam == SIZE_MINIMIZED) return 0; g_ResizeWidth = (UINT)LOWORD(lParam); g_ResizeHeight = (UINT)HIWORD(lParam); return 0;
+    case WM_SYSCOMMAND: if ((wParam & 0xfff0) == SC_KEYMENU) return 0; break;
+    case WM_DESTROY: ::PostQuitMessage(0); return 0;
     }
     return ::DefWindowProcW(hWnd, msg, wParam, lParam);
 }
