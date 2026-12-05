@@ -3,7 +3,7 @@ name: Build Windows EXE
 on:
   push:
     branches: [ main ]
-  workflow_dispatch: # Позволяет запускать сборку вручную
+  workflow_dispatch:
 
 jobs:
   build:
@@ -20,7 +20,8 @@ jobs:
 
     - name: Compile main.cpp
       shell: cmd
-     run: cl main.cpp /EHsc /Fe:CS2Loader.exe /link shell32.lib
+      run: cl main.cpp /EHsc /Fe:CS2Loader.exe /link shell32.lib
+
     - name: Upload EXE
       uses: actions/upload-artifact@v4
       with:
