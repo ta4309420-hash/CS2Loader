@@ -40,7 +40,7 @@ bool IsProcessRunning(const wchar_t* processName) {
     return exists;
 }
 
-// --- Manual Map Инжектор ---
+// --- Manual Map Инжектор (ИСПРАВЛЕН) ---
 bool ManualMap(HANDLE hProc, const char* dllPath) {
     std::ifstream file(dllPath, std::ios::binary | std::ios::ate);
     if (file.fail()) return false;
@@ -54,7 +54,6 @@ bool ManualMap(HANDLE hProc, const char* dllPath) {
 
     auto pDosHeader = (IMAGE_DOS_HEADER*)pSrcData;
     auto pNTHeaders = (IMAGE_NT_HEADERS*)(pSrcData + pDosHeader->e_lfanew);
-
     auto pOptionalHeader = &pNTHeaders->OptionalHeader;
 
     LPVOID pTargetBase = VirtualAllocEx(hProc, NULL, pOptionalHeader->SizeOfImage, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
@@ -78,14 +77,14 @@ bool ManualMap(HANDLE hProc, const char* dllPath) {
             WORD* pRelativeInfo = (WORD*)(pRelocDir + 1);
             for (UINT i = 0; i < (pRelocDir->SizeOfBlock - sizeof(IMAGE_BASE_RELOCATION)) / 2; i++) {
                 if (pRelativeInfo[i] >> 12 == IMAGE_REL_BASED_HIGHLOW) {
-                    *(DWORD*)(pLocalData + pRelocDir->VirtualAddress + (pRelativeInfo[i] & 0xFFF)) += delta;
+                    *(DWORD*)(pLocalData + pRelocDir->VirtualAddress + (pRelativeInfo[i] & 0xFFF)) += (DWORD)delta;
                 }
             }
             pRelocDir = (IMAGE_BASE_RELOCATION*)((BYTE*)pRelocDir + pRelocDir->SizeOfBlock);
         }
     }
 
-    // Resolve Imports
+    // Resolve Imports (ИСПРАВЛЕНО ЗДЕСЬ)
     if (pOptionalHeader->DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].Size > 0) {
         auto pImportDesc = (IMAGE_IMPORT_DESCRIPTOR*)(pLocalData + pOptionalHeader->DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress);
         while (pImportDesc->Name) {
@@ -94,7 +93,9 @@ bool ManualMap(HANDLE hProc, const char* dllPath) {
             auto pThunkRef = (IMAGE_THUNK_DATA*)(pLocalData + pImportDesc->OriginalFirstThunk);
             auto pFuncRef = (IMAGE_THUNK_DATA*)(pLocalData + pImportDesc->FirstThunk);
             if (!pThunkRef) pThunkRef = pFuncRef;
-            for (; *pThunkRef; ++pThunkRef, ++pFuncRef) {
+            
+            // Проверка на валидность указателя (u1.Function != 0)
+            for (; pThunkRef->u1.Function; ++pThunkRef, ++pFuncRef) {
                 if (IMAGE_SNAP_BY_ORDINAL(pThunkRef->u1.Ordinal)) {
                     pFuncRef->u1.Function = (uintptr_t)GetProcAddress(hMod, (LPCSTR)IMAGE_ORDINAL(pThunkRef->u1.Ordinal));
                 } else {
@@ -123,7 +124,7 @@ bool ManualMap(HANDLE hProc, const char* dllPath) {
 
 void InjectDLL() {
     const wchar_t* procName = L"cs2.exe";
-    const char* dllPath = "CheatDLL.dll"; // Ищем в текущей папке
+    const char* dllPath = "CheatDLL.dll";
 
     DWORD pid = 0;
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
