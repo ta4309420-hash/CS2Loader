@@ -8,6 +8,7 @@
 #include "imgui_impl_dx11.h"
 #include <tlhelp32.h>
 #include <string>
+#include <vector>
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dwmapi.lib")
@@ -53,7 +54,7 @@ void LaunchCS2() {
     ShellExecuteW(NULL, L"open", L"steam://rungameid/730", NULL, NULL, SW_SHOW);
 }
 
-// --- Точка входа (WinMain для работы без консоли) ---
+// --- Точка входа (WinMain) ---
 int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow) {
     WNDCLASSEXW wc = { sizeof(wc), CS_CLASSDC, WndProc, 0L, 0L, GetModuleHandle(nullptr), nullptr, nullptr, nullptr, nullptr, L"SL-AI Launcher", nullptr };
     ::RegisterClassExW(&wc);
@@ -74,7 +75,6 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
     ImGui_ImplWin32_Init(hwnd);
     ImGui_ImplDX11_Init(g_pd3dDevice, g_pd3dDeviceContext);
 
-    // --- Стилизация ---
     ImGuiStyle& style = ImGui::GetStyle();
     style.WindowRounding = 0.0f;
     style.FrameRounding = 4.0f;
@@ -114,7 +114,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
         ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
         ImGui::Begin("Main", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
 
-        // --- ЛЕВАЯ ПАНЕЛЬ (МЕНЮ) ---
+        // --- ЛЕВАЯ ПАНЕЛЬ ---
         ImGui::BeginChild("LeftPanel", ImVec2(200, 0), true);
         ImGui::TextColored(ImVec4(0.3f, 0.7f, 1.0f, 1.0f), "SL-AI LAUNCHER");
         ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
@@ -141,11 +141,10 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 
         ImGui::SameLine();
 
-        // --- ПРАВАЯ ПАНЕЛЬ (КОНТЕНТ) ---
+        // --- ПРАВАЯ ПАНЕЛЬ ---
         ImGui::BeginChild("RightPanel", ImVec2(0, 0), true);
         
         if (current_tab == 0) {
-            // ВКЛАДКА ГЛАВНАЯ
             ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f), "ГЛАВНАЯ");
             ImGui::Separator();
             ImGui::Spacing();
@@ -159,23 +158,16 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 
             ImGui::Spacing();
             
-            if (IsProcessRunning(L"steam.exe")) {
-                ImGui::TextColored(ImVec4(0.2f, 0.8f, 0.2f, 1.0f), "Steam: RUNNING");
-            } else {
-                ImGui::TextColored(ImVec4(0.8f, 0.2f, 0.2f, 1.0f), "Steam: OFFLINE");
-            }
-            if (IsProcessRunning(L"cs2.exe")) {
-                ImGui::TextColored(ImVec4(0.2f, 0.8f, 0.2f, 1.0f), "CS2: RUNNING");
-            } else {
-                ImGui::TextColored(ImVec4(0.8f, 0.2f, 0.2f, 1.0f), "CS2: OFFLINE");
-            }
+            if (IsProcessRunning(L"steam.exe")) ImGui::TextColored(ImVec4(0.2f, 0.8f, 0.2f, 1.0f), "Steam: RUNNING");
+            else ImGui::TextColored(ImVec4(0.8f, 0.2f, 0.2f, 1.0f), "Steam: OFFLINE");
+            
+            if (IsProcessRunning(L"cs2.exe")) ImGui::TextColored(ImVec4(0.2f, 0.8f, 0.2f, 1.0f), "CS2: RUNNING");
+            else ImGui::TextColored(ImVec4(0.8f, 0.2f, 0.2f, 1.0f), "CS2: OFFLINE");
 
             ImGui::Spacing(); ImGui::Spacing();
             
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.60f, 0.20f, 1.0f));
-            if (ImGui::Button("ИГРАТЬ", ImVec2(200, 50))) {
-                LaunchCS2();
-            }
+            if (ImGui::Button("ИГРАТЬ", ImVec2(200, 50))) LaunchCS2();
             ImGui::PopStyleColor();
 
             ImGui::SameLine();
@@ -187,7 +179,6 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
             ImGui::PopStyleColor();
             
         } else if (current_tab == 1) {
-            // ВКЛАДКА ЧИТЫ
             ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f), "МЕНЮ ЧИТОВ (BETA)");
             ImGui::Separator();
             ImGui::Spacing();
@@ -204,7 +195,6 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
             ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.2f, 1.0f), "Оффсеты обновлены: 05.12.2026");
 
         } else if (current_tab == 2) {
-            // ВКЛАДКА НАСТРОЙКИ
             ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f), "НАСТРОЙКИ");
             ImGui::Separator();
             ImGui::Spacing();
@@ -213,7 +203,6 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
             ImGui::InputText("", steam_path, IM_ARRAYSIZE(steam_path));
 
         } else if (current_tab == 3) {
-            // ВКЛАДКА О ЛАУНЧЕРЕ
             ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f), "О ЛАУНЧЕРЕ");
             ImGui::Separator();
             ImGui::Spacing();
@@ -272,7 +261,7 @@ void CreateRenderTarget() {
 void CleanupRenderTarget() {
     if (g_mainRenderTargetView) { g_mainRenderTargetView->Release(); g_mainRenderTargetView = nullptr; }
 }
-extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_Handler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     if (ImGui_ImplWin32_WndProcHandler(hWnd, msg, wParam, lParam)) return true;
     switch (msg) {
