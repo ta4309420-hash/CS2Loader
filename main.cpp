@@ -8,7 +8,6 @@
 #include "imgui_impl_dx11.h"
 #include <tlhelp32.h>
 #include <string>
-#include <vector>
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dwmapi.lib")
@@ -54,7 +53,57 @@ void LaunchCS2() {
     ShellExecuteW(NULL, L"open", L"steam://rungameid/730", NULL, NULL, SW_SHOW);
 }
 
-// Вспомогательная функция для красивых кнопок меню (чтобы не было ошибки PopStyleColor)
+// --- ИНЖЕКТОР ---
+void InjectDLL() {
+    const wchar_t* dllPath = L"CheatDLL.dll"; // Имя нашей DLL
+    const wchar_t* procName = L"cs2.exe";
+
+    // Ищем процесс
+    DWORD pid = 0;
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    PROCESSENTRY32W pe; pe.dwSize = sizeof(pe);
+    if (Process32FirstW(snapshot, &pe)) {
+        do {
+            if (_wcsicmp(pe.szExeFile, procName) == 0) { pid = pe.th32ProcessID; break; }
+        } while (Process32NextW(snapshot, &pe));
+    }
+    CloseHandle(snapshot);
+
+    if (!pid) {
+        MessageBoxW(NULL, L"CS2 не запущена! Запусти игру.", L"Ошибка", MB_ICONERROR);
+        return;
+    }
+
+    // Открываем процесс
+    HANDLE hProc = OpenProcess(PROCESS_ALL_ACCESS, FALSE, pid);
+    if (!hProc) {
+        MessageBoxW(NULL, L"Не удалось открыть процесс (запусти лаунчер от Администратора!).", L"Ошибка", MB_ICONERROR);
+        return;
+    }
+
+    // Выделяем память под путь к DLL
+    size_t size = (wcslen(dllPath) + 1) * sizeof(wchar_t);
+    LPVOID remoteMem = VirtualAllocEx(hProc, NULL, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    WriteProcessMemory(hProc, remoteMem, dllPath, size, NULL);
+
+    // Запускаем LoadLibraryW в игре
+    HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
+    LPTHREAD_START_ROUTINE loadLib = (LPTHREAD_START_ROUTINE)GetProcAddress(k32, "LoadLibraryW");
+    HANDLE hThread = CreateRemoteThread(hProc, NULL, 0, loadLib, remoteMem, 0, NULL);
+    
+    if (hThread) {
+        WaitForSingleObject(hThread, INFINITE);
+        CloseHandle(hThread);
+        MessageBoxW(NULL, L"Чит успешно внедрен! Нажми INSERT в игре.", L"Успех", MB_ICONINFORMATION);
+    } else {
+        MessageBoxW(NULL, L"Ошибка внедрения.", L"Ошибка", MB_ICONERROR);
+    }
+    
+    VirtualFreeEx(hProc, remoteMem, 0, MEM_RELEASE);
+    CloseHandle(hProc);
+}
+
+// Вспомогательная функция для красивых кнопок меню
 void MenuButton(const char* label, int target_tab, int& current_tab) {
     bool is_active = (current_tab == target_tab);
     if (is_active) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_Header]);
@@ -179,7 +228,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.6f, 0.2f, 0.2f, 1.0f));
             if (ImGui::Button("ИНЖЕКТ ЧИТ", ImVec2(200, 50))) {
-                MessageBoxW(hwnd, L"Инжектор будет добавлен на следующем этапе!", L"Внимание", MB_OK | MB_ICONINFORMATION);
+                InjectDLL(); // <--- ТУТ ВЫЗОВ ИНЖЕКТОРА
             }
             ImGui::PopStyleColor();
             
