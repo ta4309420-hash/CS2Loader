@@ -54,6 +54,18 @@ void LaunchCS2() {
     ShellExecuteW(NULL, L"open", L"steam://rungameid/730", NULL, NULL, SW_SHOW);
 }
 
+// Вспомогательная функция для красивых кнопок меню (чтобы не было ошибки PopStyleColor)
+void MenuButton(const char* label, int target_tab, int& current_tab) {
+    bool is_active = (current_tab == target_tab);
+    if (is_active) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_Header]);
+    
+    if (ImGui::Button(label, ImVec2(180, 40))) {
+        current_tab = target_tab;
+    }
+    
+    if (is_active) ImGui::PopStyleColor();
+}
+
 // --- Точка входа (WinMain) ---
 int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow) {
     WNDCLASSEXW wc = { sizeof(wc), CS_CLASSDC, WndProc, 0L, 0L, GetModuleHandle(nullptr), nullptr, nullptr, nullptr, nullptr, L"SL-AI Launcher", nullptr };
@@ -75,9 +87,8 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
     ImGui_ImplWin32_Init(hwnd);
     ImGui_ImplDX11_Init(g_pd3dDevice, g_pd3dDeviceContext);
 
-    // --- ЗАГРУЗКА РУССКОГО ШРИФТА ---
+    // Загрузка русского шрифта
     ImGuiIO& io = ImGui::GetIO();
-    // Загружаем стандартный шрифт Windows с поддержкой кириллицы
     io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeui.ttf", 18.0f, nullptr, io.Fonts->GetGlyphRangesCyrillic());
 
     ImGuiStyle& style = ImGui::GetStyle();
@@ -126,21 +137,10 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 
         static int current_tab = 0;
         
-        if (current_tab == 0) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_Header]);
-        if (ImGui::Button("Главная", ImVec2(180, 40))) current_tab = 0;
-        if (current_tab == 0) ImGui::PopStyleColor();
-
-        if (current_tab == 1) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_Header]);
-        if (ImGui::Button("Читы", ImVec2(180, 40))) current_tab = 1;
-        if (current_tab == 1) ImGui::PopStyleColor();
-
-        if (current_tab == 2) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_Header]);
-        if (ImGui::Button("Настройки", ImVec2(180, 40))) current_tab = 2;
-        if (current_tab == 2) ImGui::PopStyleColor();
-
-        if (current_tab == 3) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_Header]);
-        if (ImGui::Button("О лаунчере", ImVec2(180, 40))) current_tab = 3;
-        if (current_tab == 3) ImGui::PopStyleColor();
+        MenuButton("Главная", 0, current_tab);
+        MenuButton("Читы", 1, current_tab);
+        MenuButton("Настройки", 2, current_tab);
+        MenuButton("О лаунчере", 3, current_tab);
 
         ImGui::EndChild();
 
