@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <shellapi.h>
 #include <d3d11.h>
 #include <tchar.h>
 #include "imgui.h"
@@ -11,6 +12,7 @@
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dwmapi.lib")
 
+// --- Данные DirectX ---
 static ID3D11Device*            g_pd3dDevice = nullptr;
 static ID3D11DeviceContext*     g_pd3dDeviceContext = nullptr;
 static IDXGISwapChain*          g_pSwapChain = nullptr;
@@ -18,12 +20,14 @@ static ID3D11RenderTargetView*  g_mainRenderTargetView = nullptr;
 static bool                     g_SwapChainOccluded = false;
 static UINT                     g_ResizeWidth = 0, g_ResizeHeight = 0;
 
+// --- Прототипы ---
 bool CreateDeviceD3D(HWND hWnd);
 void CleanupDeviceD3D();
 void CreateRenderTarget();
 void CleanupRenderTarget();
 LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
+// --- Логика ---
 bool IsProcessRunning(const wchar_t* processName) {
     bool exists = false;
     PROCESSENTRY32W entry;
@@ -49,6 +53,7 @@ void LaunchCS2() {
     ShellExecuteW(NULL, L"open", L"steam://rungameid/730", NULL, NULL, SW_SHOW);
 }
 
+// --- Точка входа ---
 int main(int, char**) {
     WNDCLASSEXW wc = { sizeof(wc), CS_CLASSDC, WndProc, 0L, 0L, GetModuleHandle(nullptr), nullptr, nullptr, nullptr, nullptr, L"CS2 Loader", nullptr };
     ::RegisterClassExW(&wc);
@@ -118,7 +123,7 @@ int main(int, char**) {
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.15f, 0.50f, 0.15f, 1.0f));
         
         ImGui::SetCursorPosX(ImGui::GetWindowWidth() / 2 - 100);
-        // Английский текст для избежания ошибок кодировки
+        // Используем английский текст, чтобы избежать проблем с кодировкой при сборке
         if (ImGui::Button("START CS2", ImVec2(200, 50))) {
             LaunchCS2();
         }
@@ -132,7 +137,7 @@ int main(int, char**) {
         g_pd3dDeviceContext->ClearRenderTargetView(g_mainRenderTargetView, clear_color_with_alpha);
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
 
-        g_pSwapChain->Present(1, 0);
+        g_pSwapChain->Present(1, 0); // VSync
     }
 
     ImGui_ImplDX11_Shutdown();
@@ -144,6 +149,7 @@ int main(int, char**) {
     return 0;
 }
 
+// --- Реализация DirectX ---
 bool CreateDeviceD3D(HWND hWnd) {
     DXGI_SWAP_CHAIN_DESC sd;
     ZeroMemory(&sd, sizeof(sd));
