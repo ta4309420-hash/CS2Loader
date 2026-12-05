@@ -42,10 +42,12 @@ bool g_imguiInit = false;
 typedef HRESULT(__stdcall* Present_t)(IDXGISwapChain*, UINT, UINT);
 Present_t oPresent = nullptr;
 
+// Объявления функций
 LRESULT CALLBACK HkWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT Flags);
 void InitImGui(IDXGISwapChain* pSwapChain);
 void RenderESP(HWND hwnd);
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
 template<typename T> T Read(uintptr_t addr) {
     T val{}; ReadProcessMemory(g_hProcess, (LPCVOID)addr, &val, sizeof(T), nullptr); return val;
@@ -64,16 +66,15 @@ bool WorldToScreen(const Vector3& pos, Vector2& screen, const Matrix4x4& matrix,
 HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT Flags) {
     if (!g_imguiInit) InitImGui(pSwapChain);
 
-    // Комбинация FN + INSERT (FN часто эмулируется как правый Ctrl или просто игнорируется системой, 
-    // поэтому проверяем INSERT + (Left Ctrl или Right Ctrl))
-    static bool fn_pressed = false;
+    // Комбинация Ctrl + INSERT для меню
+    static bool key_pressed = false;
     bool insert_pressed = (GetAsyncKeyState(VK_INSERT) & 0x8000) != 0;
     bool ctrl_pressed = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
     
     if (insert_pressed && ctrl_pressed) {
-        if (!fn_pressed) { g_showMenu = !g_showMenu; fn_pressed = true; }
+        if (!key_pressed) { g_showMenu = !g_showMenu; key_pressed = true; }
     } else {
-        fn_pressed = false;
+        key_pressed = false;
     }
 
     g_wallhackKey = (GetAsyncKeyState('V') & 0x8000) != 0;
@@ -85,7 +86,7 @@ HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
         ImGui::TextColored(ImVec4(0.3f, 0.7f, 1.0f, 1.0f), "SL-AI INTERNAL");
         ImGui::Separator(); ImGui::Spacing();
         ImGui::Checkbox("Enable ESP (Hold V)", &g_espEnabled);
-        ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.2f, 1.0f), "Menu Toggle: FN + INSERT");
+        ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.2f, 1.0f), "Menu Toggle: Ctrl + INSERT");
         ImGui::End();
     }
 
