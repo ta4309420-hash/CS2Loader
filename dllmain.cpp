@@ -66,7 +66,6 @@ bool WorldToScreen(const Vector3& pos, Vector2& screen, const Matrix4x4& matrix,
 HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT Flags) {
     if (!g_imguiInit) InitImGui(pSwapChain);
 
-    // Комбинация Ctrl + INSERT для меню
     static bool key_pressed = false;
     bool insert_pressed = (GetAsyncKeyState(VK_INSERT) & 0x8000) != 0;
     bool ctrl_pressed = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
@@ -86,7 +85,7 @@ HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
         ImGui::TextColored(ImVec4(0.3f, 0.7f, 1.0f, 1.0f), "SL-AI INTERNAL");
         ImGui::Separator(); ImGui::Spacing();
         ImGui::Checkbox("Enable ESP (Hold V)", &g_espEnabled);
-        ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.2f, 1.0f), "Menu Toggle: Ctrl + INSERT");
+        ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.2f, 1.0f), "Menu: Ctrl + INSERT");
         ImGui::End();
     }
 
@@ -159,10 +158,11 @@ LRESULT CALLBACK HkWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     return CallWindowProc(oWndProc, hWnd, msg, wParam, lParam);
 }
 
+// ИСПРАВЛЕНО: Добавлены широкие версии функций (W)
 void HookPresent() {
-    WNDCLASSEX wc = { sizeof(WNDCLASSEX), CS_CLASSDC, DefWindowProc, 0L, 0L, GetModuleHandle(NULL), NULL, NULL, NULL, NULL, L"DX", NULL };
-    RegisterClassEx(&wc);
-    HWND hwnd = CreateWindow(wc.lpszClassName, L"DX", WS_OVERLAPPEDWINDOW, 0, 0, 100, 100, NULL, NULL, wc.hInstance, NULL);
+    WNDCLASSEXW wc = { sizeof(WNDCLASSEXW), CS_CLASSDC, DefWindowProcW, 0L, 0L, GetModuleHandleW(NULL), NULL, NULL, NULL, NULL, L"DX", NULL };
+    RegisterClassExW(&wc);
+    HWND hwnd = CreateWindowW(wc.lpszClassName, L"DX", WS_OVERLAPPEDWINDOW, 0, 0, 100, 100, NULL, NULL, wc.hInstance, NULL);
 
     DXGI_SWAP_CHAIN_DESC sd; ZeroMemory(&sd, sizeof(sd));
     sd.BufferCount = 1; sd.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -180,7 +180,7 @@ void HookPresent() {
     VirtualProtect(&vtable[8], sizeof(void*), oldProtect, &oldProtect);
 
     swapChain->Release(); device->Release(); context->Release();
-    DestroyWindow(hwnd); UnregisterClass(wc.lpszClassName, wc.hInstance);
+    DestroyWindow(hwnd); UnregisterClassW(wc.lpszClassName, wc.hInstance);
 }
 
 DWORD WINAPI MainThread(LPVOID lpReserved) {
