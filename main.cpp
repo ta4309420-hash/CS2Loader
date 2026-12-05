@@ -5,6 +5,8 @@
 #include <tchar.h>
 #include <tlhelp32.h>
 #include <string>
+#include <fstream>
+#include <vector>
 #include "imgui.h"
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
@@ -12,7 +14,6 @@
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dwmapi.lib")
 
-// --- Данные DirectX ---
 static ID3D11Device*            g_pd3dDevice = nullptr;
 static ID3D11DeviceContext*     g_pd3dDeviceContext = nullptr;
 static IDXGISwapChain*          g_pSwapChain = nullptr;
@@ -20,14 +21,12 @@ static ID3D11RenderTargetView*  g_mainRenderTargetView = nullptr;
 static bool                     g_SwapChainOccluded = false;
 static UINT                     g_ResizeWidth = 0, g_ResizeHeight = 0;
 
-// --- Прототипы ---
 bool CreateDeviceD3D(HWND hWnd);
 void CleanupDeviceD3D();
 void CreateRenderTarget();
 void CleanupRenderTarget();
 LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
-// --- Логика ---
 bool IsProcessRunning(const wchar_t* processName) {
     bool exists = false;
     PROCESSENTRY32W entry; entry.dwSize = sizeof(PROCESSENTRY32W);
@@ -41,10 +40,90 @@ bool IsProcessRunning(const wchar_t* processName) {
     return exists;
 }
 
-// --- ИНЖЕКТОР ---
+// --- Manual Map Инжектор ---
+bool ManualMap(HANDLE hProc, const char* dllPath) {
+    std::ifstream file(dllPath, std::ios::binary | std::ios::ate);
+    if (file.fail()) return false;
+    auto fileSize = file.tellg();
+    if (fileSize < 0x1000) return false;
+    BYTE* pSrcData = new BYTE[(UINT_PTR)fileSize];
+    if (!pSrcData) return false;
+    file.seekg(0, std::ios::beg);
+    file.read((char*)pSrcData, fileSize);
+    file.close();
+
+    auto pDosHeader = (IMAGE_DOS_HEADER*)pSrcData;
+    auto pNTHeaders = (IMAGE_NT_HEADERS*)(pSrcData + pDosHeader->e_lfanew);
+
+    auto pOptionalHeader = &pNTHeaders->OptionalHeader;
+
+    LPVOID pTargetBase = VirtualAllocEx(hProc, NULL, pOptionalHeader->SizeOfImage, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!pTargetBase) { delete[] pSrcData; return false; }
+
+    BYTE* pLocalData = new BYTE[pOptionalHeader->SizeOfImage];
+    memcpy(pLocalData, pSrcData, pOptionalHeader->SizeOfHeaders);
+
+    for (WORD i = 0; i < pNTHeaders->FileHeader.NumberOfSections; i++) {
+        auto pSectionHeader = (IMAGE_SECTION_HEADER*)(pSrcData + pDosHeader->e_lfanew + sizeof(IMAGE_NT_HEADERS) + (i * sizeof(IMAGE_SECTION_HEADER)));
+        memcpy(pLocalData + pSectionHeader->VirtualAddress, pSrcData + pSectionHeader->PointerToRawData, pSectionHeader->SizeOfRawData);
+    }
+    WriteProcessMemory(hProc, pTargetBase, pLocalData, pOptionalHeader->SizeOfImage, NULL);
+
+    uintptr_t delta = (uintptr_t)pTargetBase - pOptionalHeader->ImageBase;
+
+    // Fix relocations
+    if (pOptionalHeader->DataDirectory[IMAGE_DIRECTORY_ENTRY_BASERELOC].Size > 0) {
+        auto pRelocDir = (IMAGE_BASE_RELOCATION*)(pLocalData + pOptionalHeader->DataDirectory[IMAGE_DIRECTORY_ENTRY_BASERELOC].VirtualAddress);
+        while (pRelocDir->VirtualAddress) {
+            WORD* pRelativeInfo = (WORD*)(pRelocDir + 1);
+            for (UINT i = 0; i < (pRelocDir->SizeOfBlock - sizeof(IMAGE_BASE_RELOCATION)) / 2; i++) {
+                if (pRelativeInfo[i] >> 12 == IMAGE_REL_BASED_HIGHLOW) {
+                    *(DWORD*)(pLocalData + pRelocDir->VirtualAddress + (pRelativeInfo[i] & 0xFFF)) += delta;
+                }
+            }
+            pRelocDir = (IMAGE_BASE_RELOCATION*)((BYTE*)pRelocDir + pRelocDir->SizeOfBlock);
+        }
+    }
+
+    // Resolve Imports
+    if (pOptionalHeader->DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].Size > 0) {
+        auto pImportDesc = (IMAGE_IMPORT_DESCRIPTOR*)(pLocalData + pOptionalHeader->DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress);
+        while (pImportDesc->Name) {
+            char* szMod = (char*)(pLocalData + pImportDesc->Name);
+            HMODULE hMod = LoadLibraryA(szMod);
+            auto pThunkRef = (IMAGE_THUNK_DATA*)(pLocalData + pImportDesc->OriginalFirstThunk);
+            auto pFuncRef = (IMAGE_THUNK_DATA*)(pLocalData + pImportDesc->FirstThunk);
+            if (!pThunkRef) pThunkRef = pFuncRef;
+            for (; *pThunkRef; ++pThunkRef, ++pFuncRef) {
+                if (IMAGE_SNAP_BY_ORDINAL(pThunkRef->u1.Ordinal)) {
+                    pFuncRef->u1.Function = (uintptr_t)GetProcAddress(hMod, (LPCSTR)IMAGE_ORDINAL(pThunkRef->u1.Ordinal));
+                } else {
+                    auto pImport = (IMAGE_IMPORT_BY_NAME*)(pLocalData + pThunkRef->u1.AddressOfData);
+                    pFuncRef->u1.Function = (uintptr_t)GetProcAddress(hMod, (LPCSTR)pImport->Name);
+                }
+            }
+            pImportDesc++;
+        }
+    }
+
+    WriteProcessMemory(hProc, pTargetBase, pLocalData, pOptionalHeader->SizeOfImage, NULL);
+
+    auto pEntryPoint = (LPTHREAD_START_ROUTINE)((uintptr_t)pTargetBase + pOptionalHeader->AddressOfEntryPoint);
+    HANDLE hThread = CreateRemoteThread(hProc, NULL, 0, pEntryPoint, pTargetBase, 0, NULL);
+
+    if (hThread) {
+        WaitForSingleObject(hThread, INFINITE);
+        CloseHandle(hThread);
+    }
+
+    delete[] pLocalData;
+    delete[] pSrcData;
+    return hThread != NULL;
+}
+
 void InjectDLL() {
-    const wchar_t* dllPath = L"CheatDLL.dll";
     const wchar_t* procName = L"cs2.exe";
+    const char* dllPath = "CheatDLL.dll"; // Ищем в текущей папке
 
     DWORD pid = 0;
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -63,27 +142,16 @@ void InjectDLL() {
 
     HANDLE hProc = OpenProcess(PROCESS_ALL_ACCESS, FALSE, pid);
     if (!hProc) {
-        MessageBoxW(NULL, L"Ошибка: Не удалось открыть процесс. Запусти лаунчер от Администратора!", L"Ошибка", MB_ICONERROR);
+        MessageBoxW(NULL, L"Ошибка: Запусти лаунчер от Администратора!", L"Ошибка", MB_ICONERROR);
         return;
     }
 
-    size_t size = (wcslen(dllPath) + 1) * sizeof(wchar_t);
-    LPVOID remoteMem = VirtualAllocEx(hProc, NULL, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    WriteProcessMemory(hProc, remoteMem, dllPath, size, NULL);
-
-    HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
-    LPTHREAD_START_ROUTINE loadLib = (LPTHREAD_START_ROUTINE)GetProcAddress(k32, "LoadLibraryW");
-    HANDLE hThread = CreateRemoteThread(hProc, NULL, 0, loadLib, remoteMem, 0, NULL);
-    
-    if (hThread) {
-        WaitForSingleObject(hThread, INFINITE);
-        CloseHandle(hThread);
-        MessageBoxW(NULL, L"Успех! Чит внедрен. Зайди в игру и нажми INSERT.", L"Инжект", MB_ICONINFORMATION);
+    if (ManualMap(hProc, dllPath)) {
+        MessageBoxW(NULL, L"Успех! Чит внедрен. Нажми INSERT в игре.", L"Инжект", MB_ICONINFORMATION);
     } else {
-        MessageBoxW(NULL, L"Ошибка: CreateRemoteThread провалился.", L"Ошибка", MB_ICONERROR);
+        MessageBoxW(NULL, L"Ошибка: Manual Map провалился.", L"Ошибка", MB_ICONERROR);
     }
     
-    VirtualFreeEx(hProc, remoteMem, 0, MEM_RELEASE);
     CloseHandle(hProc);
 }
 
@@ -95,10 +163,8 @@ void LaunchCS2(HWND hwnd) {
     ShellExecuteW(NULL, L"open", L"steam://rungameid/730", NULL, NULL, SW_SHOW);
     
     ShowWindow(hwnd, SW_MINIMIZE);
-
     while (!IsProcessRunning(L"cs2.exe")) Sleep(1000);
     Sleep(5000);
-    
     InjectDLL();
 }
 
@@ -109,19 +175,15 @@ void MenuButton(const char* label, int target_tab, int& current_tab) {
     if (is_active) ImGui::PopStyleColor();
 }
 
-// --- Точка входа ---
 int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow) {
     WNDCLASSEXW wc = { sizeof(wc), CS_CLASSDC, WndProc, 0L, 0L, GetModuleHandle(nullptr), nullptr, nullptr, nullptr, nullptr, L"SL-AI Launcher", nullptr };
     ::RegisterClassExW(&wc);
     HWND hwnd = ::CreateWindowW(wc.lpszClassName, L"SL-AI Launcher", WS_OVERLAPPEDWINDOW, 100, 100, 800, 500, nullptr, nullptr, wc.hInstance, nullptr);
-
     if (!CreateDeviceD3D(hwnd)) { CleanupDeviceD3D(); ::UnregisterClassW(wc.lpszClassName, wc.hInstance); return 1; }
-
     ::ShowWindow(hwnd, SW_SHOWDEFAULT); ::UpdateWindow(hwnd);
 
     IMGUI_CHECKVERSION(); ImGui::CreateContext(); ImGui::StyleColorsDark();
     ImGui_ImplWin32_Init(hwnd); ImGui_ImplDX11_Init(g_pd3dDevice, g_pd3dDeviceContext);
-
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeui.ttf", 18.0f, nullptr, io.Fonts->GetGlyphRangesCyrillic());
 
@@ -140,24 +202,19 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
             if (msg.message == WM_QUIT) done = true;
         }
         if (done) break;
-
         if (g_SwapChainOccluded && g_pSwapChain->Present(0, DXGI_PRESENT_TEST) == DXGI_STATUS_OCCLUDED) { ::Sleep(10); continue; }
         g_SwapChainOccluded = false;
-
         if (g_ResizeWidth != 0 && g_ResizeHeight != 0) {
             CleanupRenderTarget(); g_pSwapChain->ResizeBuffers(0, g_ResizeWidth, g_ResizeHeight, DXGI_FORMAT_UNKNOWN, 0);
             g_ResizeWidth = g_ResizeHeight = 0; CreateRenderTarget();
         }
-
         ImGui_ImplDX11_NewFrame(); ImGui_ImplWin32_NewFrame(); ImGui::NewFrame();
-
         ImGui::SetNextWindowPos(ImVec2(0, 0)); ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
         ImGui::Begin("Main", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
 
         ImGui::BeginChild("LeftPanel", ImVec2(200, 0), true);
         ImGui::TextColored(ImVec4(0.3f, 0.7f, 1.0f, 1.0f), "SL-AI LAUNCHER");
         ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
-
         static int current_tab = 0;
         MenuButton("Главная", 0, current_tab);
         MenuButton("Настройки", 1, current_tab);
@@ -168,38 +225,28 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
         ImGui::BeginChild("RightPanel", ImVec2(0, 0), true);
         if (current_tab == 0) {
             ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f), "ГЛАВНАЯ"); ImGui::Separator(); ImGui::Spacing();
-            
             ImGui::BeginChild("Banner", ImVec2(0, 150), true);
             ImGui::SetCursorPos(ImVec2(20, 50)); ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.0f, 1.0f), "COUNTER-STRIKE 2");
             ImGui::SetCursorPos(ImVec2(20, 80)); ImGui::Text("Play. Win. Enjoy.");
             ImGui::EndChild();
-
             ImGui::Spacing();
             if (IsProcessRunning(L"steam.exe")) ImGui::TextColored(ImVec4(0.2f, 0.8f, 0.2f, 1.0f), "Steam: RUNNING");
             else ImGui::TextColored(ImVec4(0.8f, 0.2f, 0.2f, 1.0f), "Steam: OFFLINE");
             if (IsProcessRunning(L"cs2.exe")) ImGui::TextColored(ImVec4(0.2f, 0.8f, 0.2f, 1.0f), "CS2: RUNNING");
             else ImGui::TextColored(ImVec4(0.8f, 0.2f, 0.2f, 1.0f), "CS2: OFFLINE");
-
             ImGui::Spacing(); ImGui::Spacing();
-            
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.60f, 0.20f, 1.0f));
             if (ImGui::Button("ИГРАТЬ", ImVec2(200, 50))) LaunchCS2(hwnd);
             ImGui::PopStyleColor();
             ImGui::SameLine();
-            ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.2f, 1.0f), "Меню читов в игре: INSERT");
-
+            ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.2f, 1.0f), "Меню читов: INSERT");
         } else if (current_tab == 1) {
             ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f), "НАСТРОЙКИ"); ImGui::Separator(); ImGui::Spacing();
-            ImGui::Text("Путь к Steam:");
-            static char steam_path[256] = "C:\\Program Files (x86)\\Steam\\steam.exe";
-            ImGui::InputText("##steam_path", steam_path, IM_ARRAYSIZE(steam_path));
-
+            ImGui::Text("Настройки лаунчера...");
         } else if (current_tab == 2) {
             ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f), "О ЛАУНЧЕРЕ"); ImGui::Separator(); ImGui::Spacing();
-            ImGui::Text("SL-AI Launcher v1.0");
-            ImGui::Text("Создано: Proteus_1");
+            ImGui::Text("SL-AI Launcher v2.0 (Manual Map)");
         }
-
         ImGui::EndChild(); ImGui::End();
         ImGui::Render();
         const float clear_color_with_alpha[4] = { 0.05f, 0.05f, 0.05f, 1.00f };
@@ -208,7 +255,6 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
         g_pSwapChain->Present(1, 0);
     }
-
     ImGui_ImplDX11_Shutdown(); ImGui_ImplWin32_Shutdown(); ImGui::DestroyContext();
     CleanupDeviceD3D(); ::DestroyWindow(hwnd); ::UnregisterClassW(wc.lpszClassName, wc.hInstance);
     return 0;
