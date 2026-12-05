@@ -77,12 +77,10 @@ void LaunchCS2(HWND hwnd) {
     }
     ShellExecuteW(NULL, L"open", L"steam://rungameid/730", NULL, NULL, SW_SHOW);
     
-    // Сворачиваем лаунчер
     ShowWindow(hwnd, SW_MINIMIZE);
 
-    // Ждем загрузки игры и инжектим
     while (!IsProcessRunning(L"cs2.exe")) Sleep(1000);
-    Sleep(5000); // Ждем загрузки client.dll
+    Sleep(5000);
     InjectDLL();
 }
 
@@ -169,13 +167,14 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
             if (ImGui::Button("ИГРАТЬ", ImVec2(200, 50))) LaunchCS2(hwnd);
             ImGui::PopStyleColor();
             ImGui::SameLine();
-            ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.2f, 1.0f), "Меню читов в игре: FN + INSERT");
+            ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.2f, 1.0f), "Меню читов: Ctrl + INSERT");
 
         } else if (current_tab == 1) {
             ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f), "НАСТРОЙКИ"); ImGui::Separator(); ImGui::Spacing();
             ImGui::Text("Путь к Steam:");
             static char steam_path[256] = "C:\\Program Files (x86)\\Steam\\steam.exe";
-            ImGui::InputText("", steam_path, IM_ARRAYSIZE(steam_path));
+            // ИСПРАВЛЕНИЕ: Добавлен невидимый ID ##steam_path, чтобы ImGui не ругался на пустое имя
+            ImGui::InputText("##steam_path", steam_path, IM_ARRAYSIZE(steam_path));
 
         } else if (current_tab == 2) {
             ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f), "О ЛАУНЧЕРЕ"); ImGui::Separator(); ImGui::Spacing();
